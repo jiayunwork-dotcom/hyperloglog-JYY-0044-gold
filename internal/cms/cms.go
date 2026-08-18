@@ -207,20 +207,24 @@ func (s *Sketch) AddCount(item []byte, n uint64) error {
 		s.keys[string(item)] = struct{}{}
 		return nil
 	}
-	cols := make([]uint32, s.depth)
-	s.columns(item, cols)
-
-	for i := uint32(0); i < s.depth; i++ {
-		cur := s.rows[i][cols[i]]
-		s.rows[i][cols[i]] += n
-		if cur > math.MaxUint64-n {
-			return ErrCounterOverflow
-		}
-	}
-
 	if s.total > math.MaxUint64-n {
 		return ErrCounterOverflow
 	}
+
+	cols := make([]uint32, s.depth)
+	s.columns(item, cols)
+
+	// Check every counter before touching any of them, so that a rejected
+	// increment leaves the matrix exactly as it was.
+	for i := uint32(0); i < s.depth; i++ {
+		if s.rows[i][cols[i]] > math.MaxUint64-n {
+			return ErrCounterOverflow
+		}
+	}
+	for i := uint32(0); i < s.depth; i++ {
+		s.rows[i][cols[i]] += n
+	}
+
 	s.total += n
 	s.keys[string(item)] = struct{}{}
 	return nil
